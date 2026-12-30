@@ -54,12 +54,12 @@ try {
   const click = (selector) =>
     page.locator(selector).evaluate((el) => el.click());
   const remaining = () => page.locator("#balls").textContent();
-  assert.equal(await remaining(), "20");
-  assert.equal(await page.locator("#ballTotal").textContent(), " / 20");
+  assert.equal(await remaining(), "50");
+  assert.equal(await page.locator("#ballTotal").textContent(), " / 50");
   await click("#info");
   assert.match(
     await page.locator("dialog").textContent(),
-    /20 balles.*60 vitres/,
+    /50 balles.*60 vitres/,
   );
   assert.match(await page.locator("dialog").textContent(), /100 points.*300/);
   assert.equal(await page.locator("dialog").isVisible(), true);
@@ -99,21 +99,24 @@ try {
   ])
     await shoot(x, y);
   assert.equal(await score(), "01400");
-  assert.equal(await remaining(), "10");
+  assert.equal(await remaining(), "40");
   assert.equal(await page.locator("dialog").isVisible(), false);
   for (let i = 0; i < 8; i++) await shoot(304 + i * 54.5, 316);
   await shoot(359, 394);
+  for (const y of [238, 277, 355]) {
+    for (let x = 0; x < columns; x++) await shoot(304 + x * 54.5, y);
+  }
   assert.equal(await remaining(), "01");
   assert.equal(await page.locator("dialog").isVisible(), false);
   await shoot(413, 394);
-  assert.match(await page.locator("dialog").textContent(), /sur 20 tirs/);
+  assert.match(await page.locator("dialog").textContent(), /sur 50 tirs/);
   assert.equal(await page.locator("dialog").isVisible(), true);
   assert.equal(await remaining(), "00");
   await click("#action");
   await advance(1);
   assert.ok(await intact());
   assert.equal(await score(), "00000");
-  assert.equal(await remaining(), "20");
+  assert.equal(await remaining(), "50");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(150);
   await advance(1);
@@ -191,7 +194,7 @@ try {
   await control({ 7: 1 }, 4);
   await control();
   assert.equal(await power(), "0 %");
-  assert.equal(await remaining(), "20");
+  assert.equal(await remaining(), "50");
   await control({ 0: 1 }, 8);
   await page.evaluate(() => {
     pad.connected = false;
@@ -204,13 +207,13 @@ try {
   });
   await control({ 0: 1 }, 10);
   await control();
-  assert.equal(await remaining(), "20");
+  assert.equal(await remaining(), "50");
   await control({ 7: 1 }, 10);
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await control({ 7: 1 }, 10);
   await control();
   assert.equal(await power(), "0 %");
-  assert.equal(await remaining(), "20");
+  assert.equal(await remaining(), "50");
 
   // Walk the entire grid in a serpentine pattern using the D-pad.
   async function step(direction) {
@@ -241,22 +244,25 @@ try {
   assert.equal(await power(), "100 %");
   await control({}, 70);
   assert.equal(await score(), "00300");
-  assert.equal(await remaining(), "19");
-  // Break 20 distinct panes including all three stars for the maximum score.
-  const path = [
-    15, 15, 15, 15, 15, 13, 14, 14, 14, 14, 14, 14, 14, 13, 13, 13, 15, 15, 15,
-  ];
-  for (const dir of path) {
-    await control({ [dir]: 1 });
-    await control({ 0: 1 }, 19);
-    await control({}, 70);
+  assert.equal(await remaining(), "49");
+  // Sweep the bottom five rows, skipping the first star we already hit.
+  for (let i = 0; i < 3; i++) await step(14);
+  for (let y = 1; y < rows; y++) {
+    if (y > 1) await step(13);
+    for (let x = 0; x < columns; x++) {
+      if (x) await step(y % 2 ? 15 : 14);
+      if (y === 1 && x === 3) continue;
+      await control({ 0: 1 }, 19);
+      await control({}, 70);
+    }
   }
   assert.equal(await remaining(), "00");
-  assert.equal(await score(), "07350");
+  assert.equal(await score(), "36225");
+  assert.match(await page.locator("dialog").textContent(), /50 vitres brisées sur 50 tirs/);
   assert.ok(await page.locator("dialog").isVisible());
   await control({ 0: 1 }, 10);
   await control();
-  assert.equal(await remaining(), "20");
+  assert.equal(await remaining(), "50");
   assert.equal(await power(), "0 %");
   assert.equal(await score(), "00000");
   await page.evaluate(() => {
@@ -285,7 +291,7 @@ try {
       active ? "Quitter le plein écran" : "Plein écran",
     );
     assert.equal(await score(), "00300");
-    assert.equal(await remaining(), "19");
+    assert.equal(await remaining(), "49");
   }
   async function pressButton() {
     const { x, y, width, height } = await full.boundingBox();
@@ -310,7 +316,7 @@ try {
   await checkScreen(false);
   assert.deepEqual(errors, []);
   console.log(
-    "OK · Physics, 60 panes, 20-ball rounds, bonus, streak, miss, replay, keyboard, touch, simulated DualShock 4 and fullscreen",
+    "OK · Physics, 60 panes, 50-ball rounds, bonus, streak, miss, replay, keyboard, touch, simulated DualShock 4 and fullscreen",
   );
 } finally {
   await browser.close();

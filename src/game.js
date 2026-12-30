@@ -29,7 +29,7 @@ import {
   perfect,
 } from "./physics.js";
 
-const BALLS_PER_ROUND = 20;
+const BALLS_PER_ROUND = 50;
 const PANE_POINTS = { regular: 100, gold: 300 };
 const $ = (s) => document.querySelector(s);
 const view = $("#view"),
