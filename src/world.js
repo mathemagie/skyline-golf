@@ -1,6 +1,14 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { surface, random, skyline, sign, windows, bonus } from "./art.js";
+import {
+  surface,
+  random,
+  skyline,
+  sign,
+  windows,
+  bonus,
+  pointLabel,
+} from "./art.js";
 
 export const distance = 50,
   top = 13,
@@ -109,7 +117,7 @@ function ballMap(diffuse = false) {
   }
   return diffuse ? texture(c.canvas) : new T.CanvasTexture(c.canvas);
 }
-export function makeWorld(canvas) {
+export function makeWorld(canvas, points) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -251,7 +259,22 @@ export function makeWorld(canvas) {
     transparent: true,
     opacity: 0.81,
   });
+  // One draw call per value. Unplayable floors and broken panes stay unmarked.
+  function makeLabels(value, special) {
+    const material = mapped(texture(pointLabel(value, special)), true);
+    material.depthWrite = false;
+    const labels = new T.InstancedMesh(quad, material, columns * rows);
+    hotel.add(labels);
+    return labels;
+  }
+  const standardLabels = makeLabels(points.regular, false);
+  const bonusLabels = makeLabels(points.gold, true);
+  const labelMatrix = new T.Matrix4();
   function updatePanes(broken, stars) {
+    // Compensate for the compressed facade on narrow screens.
+    const stretch = Math.min(1.48, 1 / hotel.scale.x);
+    labelMatrix.makeScale(2.6 * stretch, 1.48 * stretch * hotel.scale.x, 1);
+    standardLabels.count = bonusLabels.count = 0;
     panes.forEach((p, i) => {
       if (broken.has(i)) {
         p.material = fracture;
@@ -261,7 +284,19 @@ export function makeWorld(canvas) {
       const special = stars.has(i);
       p.material = special ? gold : glazing;
       p.geometry = special ? quad : p.userData.geo;
+      if (i >= columns * rows) return;
+      const labels = special ? bonusLabels : standardLabels;
+      labelMatrix.setPosition(
+        p.position.x,
+        p.position.y - (special ? 0.35 : 0),
+        0.02,
+      );
+      labels.setMatrixAt(labels.count++, labelMatrix);
     });
+    for (const labels of [standardLabels, bonusLabels]) {
+      labels.instanceMatrix.needsUpdate = true;
+      labels.computeBoundingSphere();
+    }
   }
   function box(parent, x, y, z, w, h, d, mat) {
     const m = mesh(parent, cube, mat, x, y, z);

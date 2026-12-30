@@ -249,7 +249,8 @@ export function bonus() {
   c.strokeStyle = "#fff697";
   c.lineWidth = 10;
   c.strokeRect(5, 5, 374, 310);
-  c.translate(192, 160);
+  c.translate(192, 72);
+  c.scale(0.42, 0.53);
   c.beginPath();
   for (let i = 0; i < 10; i++) {
     const a = (i * Math.PI) / 5 - Math.PI / 2,
@@ -263,5 +264,20 @@ export function bonus() {
   c.stroke();
   c.fillStyle = "#fffde2";
   c.fill();
+  return c.canvas;
+}
+
+export function pointLabel(value, gold) {
+  const c = surface(256, 144);
+  c.textAlign = "center";
+  c.font = "152px Digit";
+  c.lineJoin = "round";
+  c.lineWidth = 12;
+  c.strokeStyle = gold ? "#fff3ab" : "#112234b8";
+  c.fillStyle = gold ? "#412114" : "#fffced";
+  const text = String(value);
+  const y = (c.canvas.height + c.measureText(text).actualBoundingBoxAscent) / 2;
+  c.strokeText(text, 128, y);
+  c.fillText(text, 128, y);
   return c.canvas;
 }

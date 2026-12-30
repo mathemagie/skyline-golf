@@ -61,6 +61,7 @@ try {
     await page.locator("dialog").textContent(),
     /20 balles.*60 vitres/,
   );
+  assert.match(await page.locator("dialog").textContent(), /100 points.*300/);
   assert.equal(await page.locator("dialog").isVisible(), true);
   await click("#action");
   await click("#audio");
@@ -72,10 +73,17 @@ try {
     await page.mouse.up();
     await advance(84);
   }
+  const intact = () =>
+    page
+      .locator("#reticle")
+      .evaluate((el) => el.classList.contains("on-glass"));
+  assert.ok(await intact());
   await shoot(467, 238);
   assert.equal(await score(), "00300");
+  assert.equal(await intact(), false);
   await shoot(522, 277);
   assert.equal(await score(), "00425");
+  assert.equal(await intact(), false);
   await shoot(522, 277);
   assert.equal(await score(), "00425");
   await shoot(578, 277, 1);
@@ -103,6 +111,7 @@ try {
   assert.equal(await remaining(), "00");
   await click("#action");
   await advance(1);
+  assert.ok(await intact());
   assert.equal(await score(), "00000");
   assert.equal(await remaining(), "20");
   await page.setViewportSize({ width: 390, height: 844 });

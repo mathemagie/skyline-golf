@@ -277,7 +277,11 @@ strong {
   transform: rotate(90deg);
   transform-origin: 1px 25px;
 }
-#reticle:after {
+#reticle.on-glass {
+  scale: max(1, calc(100dvh / 760px));
+  transform-origin: 0 0;
+}
+#reticle:not(.on-glass):after {
   content: "";
   width: 5px;
   height: 5px;
@@ -408,7 +412,8 @@ p {
   .logo {
     font-size: min(29px, 7vw);
   }
-  #reticle {
+  #reticle,
+  #reticle.on-glass {
     scale: 0.76;
     transform-origin: 0 0;
   }

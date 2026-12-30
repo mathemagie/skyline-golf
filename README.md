@@ -6,7 +6,7 @@ Double-clique sur **Jouer.command** dans le Finder sur Mac, ou ouvre **index.htm
 
 Vise une vitre du Mirage. Maintiens le clic environ une seconde et relâche quand la jauge arrive dans le vert. Si tu rates le moment, garde le bouton enfoncé pour attendre le cycle suivant. La ligne pointillée suit la trajectoire selon la puissance. Sur écran tactile, le viseur se place au-dessus de ton doigt pour rester visible.
 
-Tu as 20 balles pour viser les 60 vitres du Mirage, réparties sur 6 étages de 10 fenêtres. Chaque nouvelle vitre brisée rapporte 100 points, ou 300 pour une étoile dorée. La deuxième réussite consécutive ajoute 25 points, la troisième 50, et ainsi de suite. Un tir manqué ou une vitre déjà cassée interrompt la série. Score maximal de 7 350 points. Le record reste dans le navigateur si le stockage local est disponible.
+Tu as 20 balles pour viser les 60 vitres du Mirage, réparties sur 6 étages de 10 fenêtres. Chaque vitre affiche sa valeur de base, 100 points pour une vitre ordinaire ou 300 pour une étoile dorée. Le nombre disparaît quand tu la brises. La deuxième réussite consécutive ajoute 25 points, la troisième 50, et ainsi de suite. Un tir manqué ou une vitre déjà cassée interrompt la série. Score maximal de 7 350 points. Le record reste dans le navigateur si le stockage local est disponible.
 
 Clique sur le bouton **Plein écran** en haut à droite ou appuie sur **F**. Pour revenir à la fenêtre, réutilise le bouton, appuie sur **F** ou sur **Échap**.
 

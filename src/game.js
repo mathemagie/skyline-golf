@@ -30,6 +30,7 @@ import {
 } from "./physics.js";
 
 const BALLS_PER_ROUND = 20;
+const PANE_POINTS = { regular: 100, gold: 300 };
 const $ = (s) => document.querySelector(s);
 const view = $("#view"),
   dialog = $("dialog"),
@@ -93,7 +94,7 @@ function start() {
     resize,
     updatePanes,
     roof,
-  } = makeWorld(view);
+  } = makeWorld(view, PANE_POINTS);
   const aim = new T.Vector2(),
     origin = new T.Vector3(0, 1.35, 3.3),
     point = new T.Vector3();
@@ -226,6 +227,8 @@ function start() {
   }
   function preview() {
     dirty = true;
+    const pane = hitIndex(aim.x, aim.y);
+    target.classList.toggle("on-glass", pane !== -1 && !broken.has(pane));
     point.set(aim.x, aim.y, -distance).project(camera);
     target.style.left = ((point.x + 1) * innerWidth) / 2 + "px";
     target.style.top = ((1 - point.y) * innerHeight) / 2 + "px";
@@ -394,7 +397,7 @@ function start() {
         ` sur ${BALLS_PER_ROUND} tirs</p><p>Meilleur score · <b>` +
         record +
         " pts</b></p>"
-      : `<p>Tu as <b>${BALLS_PER_ROUND} balles</b> pour viser les ${columns * rows} vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>`;
+      : `<p>Tu as <b>${BALLS_PER_ROUND} balles</b> pour viser les ${columns * rows} vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Chaque vitre affiche sa valeur de base, <b>${PANE_POINTS.regular} points</b> ou <b>${PANE_POINTS.gold}</b> pour une étoile dorée. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>`;
     if (!end)
       $("section").insertAdjacentHTML(
         "beforeend",
@@ -506,6 +509,7 @@ function start() {
   window.onresize = () => {
     const col = aim.x / layout.step;
     resize();
+    updatePanes(broken, stars);
     aim.x = col * layout.step;
     if (state <= CHARGE) {
       home();
@@ -521,7 +525,8 @@ function start() {
     if (success) {
       broken.add(i);
       updatePanes(broken, stars);
-      const points = (special ? 300 : 100) + 25 * streak++;
+      const points =
+        (special ? PANE_POINTS.gold : PANE_POINTS.regular) + 25 * streak++;
       score += points;
       feedback.textContent =
         (special ? "★ " : "") +
@@ -661,4 +666,7 @@ function start() {
   }
   requestAnimationFrame(loop);
 }
-document.fonts.load("325px Script").then(start);
+Promise.all([
+  document.fonts.load("325px Script"),
+  document.fonts.load("152px Digit"),
+]).then(start);
