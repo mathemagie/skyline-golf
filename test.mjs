@@ -44,7 +44,11 @@ try {
   await advance(2);
   const click = (selector) =>
     page.locator(selector).evaluate((el) => el.click());
+  const remaining = () => page.locator("#balls").textContent();
+  assert.equal(await remaining(), "20");
+  assert.equal(await page.locator("#ballTotal").textContent(), " / 20");
   await click("#info");
+  assert.match(await page.locator("dialog").textContent(), /20 balles/);
   assert.equal(await page.locator("dialog").isVisible(), true);
   await click("#action");
   await click("#audio");
@@ -66,12 +70,20 @@ try {
   assert.equal(await score(), "00425");
   for (let i = 0; i < 6; i++) await shoot(350 + i * 57, 202);
   assert.equal(await score(), "01400");
+  assert.equal(await remaining(), "10");
+  assert.equal(await page.locator("dialog").isVisible(), false);
+  for (let i = 0; i < 8; i++) await shoot(350 + i * 57, 346);
+  await shoot(350, 394);
+  assert.equal(await remaining(), "01");
+  assert.equal(await page.locator("dialog").isVisible(), false);
+  await shoot(407, 394);
+  assert.match(await page.locator("dialog").textContent(), /sur 20 tirs/);
   assert.equal(await page.locator("dialog").isVisible(), true);
-  assert.equal(await page.locator("#balls").textContent(), "00");
+  assert.equal(await remaining(), "00");
   await click("#action");
   await advance(1);
   assert.equal(await score(), "00000");
-  assert.equal(await page.locator("#balls").textContent(), "10");
+  assert.equal(await remaining(), "20");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(150);
   await advance(1);
@@ -128,7 +140,6 @@ try {
     page
       .locator("#reticle")
       .evaluate((el) => [parseFloat(el.style.left), parseFloat(el.style.top)]);
-  const remaining = () => page.locator("#balls").textContent();
   const power = () => page.locator("#percent").textContent();
   await control();
   assert.match(await page.locator("#tip").textContent(), /R2/);
@@ -150,7 +161,7 @@ try {
   await control({ 7: 1 }, 4);
   await control();
   assert.equal(await power(), "0 %");
-  assert.equal(await remaining(), "10");
+  assert.equal(await remaining(), "20");
   await control({ 0: 1 }, 8);
   await page.evaluate(() => {
     pad.connected = false;
@@ -163,13 +174,13 @@ try {
   });
   await control({ 0: 1 }, 10);
   await control();
-  assert.equal(await remaining(), "10");
+  assert.equal(await remaining(), "20");
   await control({ 7: 1 }, 10);
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await control({ 7: 1 }, 10);
   await control();
   assert.equal(await power(), "0 %");
-  assert.equal(await remaining(), "10");
+  assert.equal(await remaining(), "20");
 
   // Move one pane up and left onto a star. Test analog trigger hysteresis.
   await control({ 12: 1, 14: 1 });
@@ -178,19 +189,23 @@ try {
   assert.equal(await power(), "100 %");
   await control({}, 70);
   assert.equal(await score(), "00300");
-  assert.equal(await remaining(), "09");
-  // Finish the round using only the controller.
-  for (const dir of [15, 15, 15, 15, 13, 14, 14, 14, 14]) {
+  assert.equal(await remaining(), "19");
+  // Break 20 distinct panes including all three stars for the maximum score.
+  const path = [
+    15, 15, 15, 15, 13, 14, 14, 14, 14,
+    13, 14, 13, 15, 15, 15, 15, 15, 15, 12,
+  ];
+  for (const dir of path) {
     await control({ [dir]: 1 });
     await control({ 0: 1 }, 19);
     await control({}, 70);
   }
   assert.equal(await remaining(), "00");
-  assert.equal(await score(), "02525");
+  assert.equal(await score(), "07350");
   assert.ok(await page.locator("dialog").isVisible());
   await control({ 0: 1 }, 10);
   await control();
-  assert.equal(await remaining(), "10");
+  assert.equal(await remaining(), "20");
   assert.equal(await power(), "0 %");
   assert.equal(await score(), "00000");
   await page.evaluate(() => {
@@ -219,7 +234,7 @@ try {
       active ? "Quitter le plein écran" : "Plein écran",
     );
     assert.equal(await score(), "00300");
-    assert.equal(await remaining(), "09");
+    assert.equal(await remaining(), "19");
   }
   async function pressButton() {
     const { x, y, width, height } = await full.boundingBox();
@@ -244,7 +259,7 @@ try {
   await checkScreen(false);
   assert.deepEqual(errors, []);
   console.log(
-    "OK · Physics, 40 panes, full round, bonus, streak, miss, replay, keyboard, touch, simulated DualShock 4 and fullscreen",
+    "OK · Physics, 40 panes, 20-ball rounds, bonus, streak, miss, replay, keyboard, touch, simulated DualShock 4 and fullscreen",
   );
 } finally {
   await browser.close();

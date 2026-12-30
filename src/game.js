@@ -26,6 +26,7 @@ import {
   perfect,
 } from "./physics.js";
 
+const BALLS_PER_ROUND = 20;
 const $ = (s) => document.querySelector(s);
 const view = $("#view"),
   dialog = $("dialog"),
@@ -210,7 +211,8 @@ function start() {
     preview();
   }
   function reset() {
-    balls = 10;
+    balls = BALLS_PER_ROUND;
+    $("#ballTotal").textContent = " / " + BALLS_PER_ROUND;
     score = streak = 0;
     broken = new Set();
     stars = new Set([10, 22, 33]);
@@ -378,10 +380,10 @@ function start() {
         (broken.size !== 1 ? "s" : "") +
         " brisée" +
         (broken.size !== 1 ? "s" : "") +
-        " sur 10 tirs</p><p>Meilleur score · <b>" +
+        ` sur ${BALLS_PER_ROUND} tirs</p><p>Meilleur score · <b>` +
         record +
         " pts</b></p>"
-      : "<p>Tu as <b>10 balles</b> pour briser les vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>";
+      : `<p>Tu as <b>${BALLS_PER_ROUND} balles</b> pour briser les vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>`;
     if (!end)
       $("section").insertAdjacentHTML(
         "beforeend",
