@@ -22,6 +22,11 @@ try {
   page.on("pageerror", (err) => errors.push(err));
   // Drive the animation loop at a fixed timestep, leaving DOM and WebGL real.
   await page.addInitScript(() => {
+    // A real controller can also send input to Chrome during the scripted shots.
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [],
+    });
     let cb,
       t = 0;
     window.requestAnimationFrame = (f) => (cb = f);
@@ -198,9 +203,48 @@ try {
   });
   await shoot(465, 250);
   assert.equal(await score(), "00300");
+  // Use native fullscreen, including a browser-initiated exit.
+  const full = page.locator("#fullscreen");
+  async function checkScreen(active) {
+    await page.waitForFunction(
+      (active) =>
+        (document.fullscreenElement === document.documentElement) === active &&
+        document.querySelector("#fullscreen use").getAttribute("href") ===
+          (active ? "#shrink" : "#expand"),
+      active,
+      { polling: 50, timeout: 3500 },
+    );
+    assert.equal(
+      await full.getAttribute("aria-label"),
+      active ? "Quitter le plein écran" : "Plein écran",
+    );
+    assert.equal(await score(), "00300");
+    assert.equal(await remaining(), "09");
+  }
+  async function pressButton() {
+    const { x, y, width, height } = await full.boundingBox();
+    await page.mouse.click(x + width / 2, y + height / 2);
+  }
+  const aimBefore = await position();
+  await page.keyboard.down("f");
+  await checkScreen(true);
+  await page.keyboard.down("f");
+  await page.keyboard.up("f");
+  await checkScreen(true);
+  await page.keyboard.press("f");
+  await checkScreen(false);
+  assert.deepEqual(await position(), aimBefore);
+  await pressButton();
+  await checkScreen(true);
+  await pressButton();
+  await checkScreen(false);
+  await page.keyboard.press("f");
+  await checkScreen(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await checkScreen(false);
   assert.deepEqual(errors, []);
   console.log(
-    "OK · Physics, 40 panes, full round, bonus, streak, miss, replay, keyboard, touch and simulated DualShock 4",
+    "OK · Physics, 40 panes, full round, bonus, streak, miss, replay, keyboard, touch, simulated DualShock 4 and fullscreen",
   );
 } finally {
   await browser.close();

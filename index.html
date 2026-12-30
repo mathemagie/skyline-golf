@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,user-scalable=no"
     />
     <title>Skyline Golf — Hôtel Mirage</title>
-    <link rel="stylesheet" href="style.css?v=gamepad" />
+    <link rel="stylesheet" href="style.css?v=fullscreen" />
   </head>
   <body>
     <canvas
@@ -29,6 +29,12 @@
         </symbol>
         <symbol id="restart" viewBox="0 0 24 24">
           <path d="M4 10a8.2 8.2 0 1 1 1 7M4 4v6h6" />
+        </symbol>
+        <symbol id="expand" viewBox="0 0 24 24">
+          <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
+        </symbol>
+        <symbol id="shrink" viewBox="0 0 24 24">
+          <path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5" />
         </symbol>
         <symbol id="help" viewBox="0 0 24 24">
           <path
@@ -74,11 +80,21 @@
         <button id="reset" aria-label="Recommencer" title="Recommencer (R)">
           <svg><use href="#restart" /></svg>
         </button>
+        <button
+          id="fullscreen"
+          aria-label="Plein écran"
+          title="Plein écran (F)"
+          aria-keyshortcuts="F"
+          hidden
+        >
+          <svg aria-hidden="true"><use href="#expand" /></svg>
+        </button>
         <button id="info" aria-label="Comment jouer" title="Comment jouer">
           <svg><use href="#help" /></svg>
         </button>
       </nav>
     </header>
+    <div id="screenNotice" role="status"></div>
     <div id="reticle"><i></i><i></i></div>
     <div id="feedback" aria-live="polite"></div>
     <div class="meter panel">
@@ -100,6 +116,6 @@
       <div id="padMenu" hidden></div>
       <button id="action"></button>
     </dialog>
-    <script src="game.js?v=gamepad"></script>
+    <script src="game.js?v=fullscreen"></script>
   </body>
 </html>

@@ -8,6 +8,8 @@ Vise une vitre du Mirage. Maintiens le clic environ une seconde et relâche quan
 
 Tu as dix balles. Chaque nouvelle vitre brisée rapporte 100 points, ou 300 pour une étoile dorée. La deuxième réussite consécutive ajoute 25 points, la troisième 50, et ainsi de suite. Un tir manqué ou une vitre déjà cassée interrompt la série. Score maximal de 2 725 points. Le record reste dans le navigateur si le stockage local est disponible.
 
+Clique sur le bouton **Plein écran** en haut à droite ou appuie sur **F**. Pour revenir à la fenêtre, réutilise le bouton, appuie sur **F** ou sur **Échap**.
+
 Les flèches déplacent le viseur, la barre d’espace charge puis déclenche le tir. R recommence la partie et M coupe ou réactive le son.
 
 ## Manette PlayStation 4

@@ -381,7 +381,7 @@ function start() {
         " sur 10 tirs</p><p>Meilleur score · <b>" +
         record +
         " pts</b></p>"
-      : "<p>Tu as <b>10 balles</b> pour briser les vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son.</p>";
+      : "<p>Tu as <b>10 balles</b> pour briser les vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>";
     if (!end)
       $("section").insertAdjacentHTML(
         "beforeend",
@@ -417,8 +417,48 @@ function start() {
     toggle();
     $("#audio").blur();
   };
+  const fullscreen = $("#fullscreen");
+  let changingScreen = false,
+    noticeTimeout;
+  function syncFullscreen() {
+    const active = Boolean(document.fullscreenElement);
+    const label = active ? "Quitter le plein écran" : "Plein écran";
+    fullscreen.hidden = !document.fullscreenEnabled && !active;
+    fullscreen.title = label + " (F)";
+    fullscreen.setAttribute("aria-label", label);
+    fullscreen
+      .querySelector("use")
+      .setAttribute("href", active ? "#shrink" : "#expand");
+  }
+  async function toggleFullscreen() {
+    if (changingScreen) return;
+    changingScreen = true;
+    const notice = $("#screenNotice");
+    clearTimeout(noticeTimeout);
+    notice.textContent = "";
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      notice.textContent = "Plein écran indisponible dans ce navigateur.";
+      noticeTimeout = setTimeout(() => {
+        notice.textContent = "";
+      }, 3000);
+    } finally {
+      changingScreen = false;
+    }
+  }
+  fullscreen.onclick = toggleFullscreen;
+  document.addEventListener("fullscreenchange", syncFullscreen);
+  syncFullscreen();
   window.onkeydown = (e) => {
-    if (dialog.open || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      if (!e.repeat) toggleFullscreen();
+      return;
+    }
+    if (dialog.open) return;
     if (state === CHARGE && pointer === "pad") return;
     if (usingPad && (e.code === "Space" || e.key.startsWith("Arrow")))
       showControls(false);

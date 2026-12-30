@@ -144,6 +144,20 @@ button {
   pointer-events: auto;
   font: inherit;
 }
+nav button[hidden] {
+  display: none;
+}
+#screenNotice:not(:empty) {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  padding: 10px 18px;
+  border-radius: 14px;
+  text-align: center;
+  pointer-events: none;
+}
 nav button,
 #close {
   display: grid;
@@ -392,7 +406,7 @@ p {
     bottom: 10px;
   }
   .logo {
-    font-size: 29px;
+    font-size: min(29px, 7vw);
   }
   #reticle {
     scale: 0.76;
