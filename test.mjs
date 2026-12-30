@@ -1,12 +1,21 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { charge, flight, shotTime, height, perfect } from "./src/physics.js";
-import { paneCenter, hitIndex } from "./src/world.js";
-for (let i = 0; i < 40; i++) {
+import {
+  paneCenter,
+  hitIndex,
+  columns,
+  rows,
+  row,
+  layout,
+} from "./src/world.js";
+assert.equal(columns, 10);
+assert.equal(rows, 6);
+for (let i = 0; i < columns * rows; i++) {
   const [x, y] = paneCenter(i);
   assert.equal(hitIndex(x, y), i);
-  assert.equal(hitIndex(x + 2.35, y), -1);
-  assert.equal(hitIndex(x, y + 1.94), -1);
+  assert.equal(hitIndex(x + layout.step / 2, y), -1);
+  assert.equal(hitIndex(x, y + row / 2), -1);
   assert.ok(Math.abs(height(y, flight, shotTime(perfect)) - y) < 1e-8);
   assert.ok(height(y, shotTime(0.4), shotTime(0.4)) < y - 3);
 }
@@ -48,7 +57,10 @@ try {
   assert.equal(await remaining(), "20");
   assert.equal(await page.locator("#ballTotal").textContent(), " / 20");
   await click("#info");
-  assert.match(await page.locator("dialog").textContent(), /20 balles/);
+  assert.match(
+    await page.locator("dialog").textContent(),
+    /20 balles.*60 vitres/,
+  );
   assert.equal(await page.locator("dialog").isVisible(), true);
   await click("#action");
   await click("#audio");
@@ -60,23 +72,32 @@ try {
     await page.mouse.up();
     await advance(84);
   }
-  await shoot(465, 250);
+  await shoot(467, 238);
   assert.equal(await score(), "00300");
-  await shoot(522, 299);
+  await shoot(522, 277);
   assert.equal(await score(), "00425");
-  await shoot(522, 299);
+  await shoot(522, 277);
   assert.equal(await score(), "00425");
-  await shoot(580, 300, 1);
+  await shoot(578, 277, 1);
   assert.equal(await score(), "00425");
-  for (let i = 0; i < 6; i++) await shoot(350 + i * 57, 202);
+  // Include all four outermost panes at 1100 × 688.
+  for (const [x, y] of [
+    [302, 198],
+    [798, 198],
+    [305, 394],
+    [795, 394],
+    [357, 198],
+    [413, 198],
+  ])
+    await shoot(x, y);
   assert.equal(await score(), "01400");
   assert.equal(await remaining(), "10");
   assert.equal(await page.locator("dialog").isVisible(), false);
-  for (let i = 0; i < 8; i++) await shoot(350 + i * 57, 346);
-  await shoot(350, 394);
+  for (let i = 0; i < 8; i++) await shoot(304 + i * 54.5, 316);
+  await shoot(359, 394);
   assert.equal(await remaining(), "01");
   assert.equal(await page.locator("dialog").isVisible(), false);
-  await shoot(407, 394);
+  await shoot(413, 394);
   assert.match(await page.locator("dialog").textContent(), /sur 20 tirs/);
   assert.equal(await page.locator("dialog").isVisible(), true);
   assert.equal(await remaining(), "00");
@@ -98,7 +119,7 @@ try {
   await client.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await client.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [{ x: 134, y: 360 }],
+    touchPoints: [{ x: 145, y: 347 }],
   });
   await advance(19);
   await client.send("Input.dispatchTouchEvent", {
@@ -182,6 +203,28 @@ try {
   assert.equal(await power(), "0 %");
   assert.equal(await remaining(), "20");
 
+  // Walk the entire grid in a serpentine pattern using the D-pad.
+  async function step(direction) {
+    await control({ [direction]: 1 });
+    await control();
+  }
+  for (let i = 0; i < 5; i++) await step(14);
+  for (let i = 0; i < 3; i++) await step(12);
+  const visited = new Set();
+  for (let y = 0; y < rows; y++) {
+    if (y) await step(13);
+    for (let x = 0; x < columns; x++) {
+      if (x) await step(y % 2 ? 14 : 15);
+      const [left, upper] = await position();
+      assert.ok(left > 275 && left < 825 && upper > 180 && upper < 415);
+      visited.add(left + "," + upper);
+    }
+  }
+  assert.equal(visited.size, 60);
+  await control({ 9: 1 });
+  await control({ 3: 1 });
+  await control();
+
   // Move one pane up and left onto a star. Test analog trigger hysteresis.
   await control({ 12: 1, 14: 1 });
   await control({ 7: 0.45 }, 17);
@@ -192,8 +235,7 @@ try {
   assert.equal(await remaining(), "19");
   // Break 20 distinct panes including all three stars for the maximum score.
   const path = [
-    15, 15, 15, 15, 13, 14, 14, 14, 14,
-    13, 14, 13, 15, 15, 15, 15, 15, 15, 12,
+    15, 15, 15, 15, 15, 13, 14, 14, 14, 14, 14, 14, 14, 13, 13, 13, 15, 15, 15,
   ];
   for (const dir of path) {
     await control({ [dir]: 1 });
@@ -216,7 +258,7 @@ try {
     });
     advance(2);
   });
-  await shoot(465, 250);
+  await shoot(467, 238);
   assert.equal(await score(), "00300");
   // Use native fullscreen, including a browser-initiated exit.
   const full = page.locator("#fullscreen");
@@ -259,7 +301,7 @@ try {
   await checkScreen(false);
   assert.deepEqual(errors, []);
   console.log(
-    "OK · Physics, 40 panes, 20-ball rounds, bonus, streak, miss, replay, keyboard, touch, simulated DualShock 4 and fullscreen",
+    "OK · Physics, 60 panes, 20-ball rounds, bonus, streak, miss, replay, keyboard, touch, simulated DualShock 4 and fullscreen",
   );
 } finally {
   await browser.close();

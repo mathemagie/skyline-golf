@@ -4,24 +4,39 @@ import { surface, random, skyline, sign, windows, bonus } from "./art.js";
 
 export const distance = 50,
   top = 13,
-  row = 3.88;
-export const layout = { step: 4.7 };
+  columns = 10,
+  rows = 6;
+const width = 45,
+  column = width / columns,
+  frameWidth = 0.64,
+  frameHeight = 0.68;
+export const row = 19.2 / rows,
+  bottom = top - rows * row;
+export const layout = {
+  step: column,
+  get halfWidth() {
+    return (columns * this.step) / 2;
+  },
+};
 export function paneCenter(i) {
-  return [((i % 8) - 3.5) * layout.step, top - (Math.floor(i / 8) + 0.5) * row];
+  return [
+    ((i % columns) - (columns - 1) / 2) * layout.step,
+    top - (Math.floor(i / columns) + 0.5) * row,
+  ];
 }
 export function hitIndex(x, y) {
-  const u = x / layout.step + 4,
+  const u = x / layout.step + columns / 2,
     v = (top - y) / row;
   if (
     u < 0 ||
-    u >= 8 ||
+    u >= columns ||
     v < 0 ||
-    v >= 5 ||
-    Math.abs((u % 1) - 0.5) > 0.431 ||
-    Math.abs((v % 1) - 0.5) > 0.41
+    v >= rows ||
+    Math.abs((u % 1) - 0.5) > (column - frameWidth) / (2 * column) ||
+    Math.abs((v % 1) - 0.5) > (row - frameHeight) / (2 * row)
   )
     return -1;
-  return Math.floor(u) + 8 * Math.floor(v);
+  return Math.floor(u) + columns * Math.floor(v);
 }
 const vector = (x, y, z) => new T.Vector3(x, y, z);
 function texture(img) {
@@ -142,9 +157,9 @@ export function makeWorld(canvas) {
   const cream = "#ffd39c",
     rust = "#c26848",
     rim = "#ffe0b5";
-  masonry(0, -8, -4.4, 39, 43, 8, "#392c42");
-  masonry(0, 13.69, -3.3, 40.2, 0.53, 8.5, cream);
-  masonry(0, 13.33, -0.1, 39.65, 0.24, 0.8, rust);
+  masonry(0, -8, -4.4, width + 1.4, 43, 8, "#392c42");
+  masonry(0, 13.69, -3.3, width + 2.6, 0.53, 8.5, cream);
+  masonry(0, 13.33, -0.1, width + 2.05, 0.24, 0.8, rust);
   masonry(0, 14.26, -4, 13.4, 1.4, 3, "#90534c");
   for (const x of [-16, 13, 16]) {
     masonry(x, 14.42, -3, 2.4, 1.1, 2, "#836066");
@@ -158,21 +173,23 @@ export function makeWorld(canvas) {
     for (let j = 0; j < 3; j++)
       masonry(x, 16 + j * 0.55, -4, 2.6 - j * 0.66, 0.065, 0.09, "#423144");
   }
-  for (let i = 0; i <= 8; i++) {
-    const x = (i - 4) * 4.7;
-    masonry(x, -8, 0.03, 0.64, 42.4, 0.74, cream);
+  for (let i = 0; i <= columns; i++) {
+    const x = (i - columns / 2) * column;
+    masonry(x, -8, 0.03, frameWidth, 42.4, 0.74, cream);
     masonry(x - 0.18, -8, 0.41, 0.13, 42.4, 0.05, rim);
-    if (i === 0 || i === 8) {
+    if (i === 0 || i === columns) {
       masonry(x * 1.024, -8, 0.08, 1.28, 43, 0.9, rust);
       masonry(x * 1.024, -8, 0.55, 0.6, 43, 0.11, cream);
     }
   }
-  for (let j = 0; j < 11; j++) {
+  // Lower floors are scenery visible only as the camera follows the ball.
+  const floors = rows * 2;
+  for (let j = 0; j <= floors; j++) {
     const y = top - j * row;
-    masonry(0, y, -0.02, 38, 0.68, 0.85, rust);
-    masonry(0, y + 0.04, 0.29, 38.5, 0.28, 0.84, cream);
-    masonry(0, y + 0.18, 0.69, 38.5, 0.06, 0.12, rim);
-    masonry(0, y - 0.25, 0.25, 38, 0.14, 0.12, "#713e42");
+    masonry(0, y, -0.02, width + 0.4, frameHeight, 0.85, rust);
+    masonry(0, y + 0.04, 0.29, width + 0.9, 0.28, 0.84, cream);
+    masonry(0, y + 0.18, 0.69, width + 0.9, 0.06, 0.12, rim);
+    masonry(0, y - 0.25, 0.25, width + 0.4, 0.14, 0.12, "#713e42");
   }
   mesh(
     hotel,
@@ -191,21 +208,21 @@ export function makeWorld(canvas) {
     4.78,
     mapped(texture(sign()), true),
   );
-  const glazing = mapped(texture(windows())),
+  const glazing = mapped(texture(windows(columns, rows))),
     gold = mapped(texture(bonus()));
   const panes = [];
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < floors * columns; i++) {
     const geo = quad.clone(),
       uv = geo.attributes.uv;
     for (let j = 0; j < 4; j++)
       uv.setXY(
         j,
-        ((i % 8) + uv.getX(j)) / 8,
-        1 - ((Math.floor(i / 8) % 5) + 1 - uv.getY(j)) / 5,
+        ((i % columns) + uv.getX(j)) / columns,
+        1 - ((Math.floor(i / columns) % rows) + 1 - uv.getY(j)) / rows,
       );
     const [x, y] = paneCenter(i);
     const m = mesh(hotel, geo, glazing, x, y, 0);
-    m.scale.set(4.06, 3.2, 1);
+    m.scale.set(column - frameWidth, row - frameHeight, 1);
     m.userData.geo = geo;
     panes.push(m);
   }
@@ -375,9 +392,9 @@ export function makeWorld(canvas) {
     renderer.setSize(w, h, false);
     camera.aspect = a;
     camera.updateProjectionMatrix();
-    const scale = Math.min(1, a * 1.28);
+    const scale = Math.min(1, (a * 48) / width);
     hotel.scale.x = scale;
-    layout.step = 4.7 * scale;
+    layout.step = column * scale;
     logo.scale.x = 16.1 / Math.sqrt(scale);
     sky.material.map?.dispose();
     sky.material.map = texture(skyline(a));

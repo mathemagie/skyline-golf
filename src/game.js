@@ -14,6 +14,9 @@ import {
   hitIndex,
   distance,
   layout,
+  columns,
+  rows,
+  bottom,
   top,
   row,
 } from "./world.js";
@@ -215,8 +218,8 @@ function start() {
     $("#ballTotal").textContent = " / " + BALLS_PER_ROUND;
     score = streak = 0;
     broken = new Set();
-    stars = new Set([10, 22, 33]);
-    aim.set(...paneCenter(19));
+    stars = new Set([13, 28, 51]);
+    aim.set(...paneCenter(24));
     updatePanes(broken, stars);
     hud();
     ready();
@@ -258,8 +261,12 @@ function start() {
       .sub(origin);
     point.multiplyScalar((-distance - origin.z) / point.z).add(origin);
     aim.set(
-      clamp(point.x, -layout.step * 4.6, layout.step * 4.6),
-      clamp(point.y, -7.2, 15),
+      clamp(
+        point.x,
+        -layout.halfWidth - layout.step * 0.6,
+        layout.halfWidth + layout.step * 0.6,
+      ),
+      clamp(point.y, bottom - 1, top + 2),
     );
     preview();
   }
@@ -350,20 +357,24 @@ function start() {
     if (moving) {
       if (pad.stepX || pad.stepY) {
         const col = clamp(
-          Math.floor(aim.x / layout.step + 4) + pad.stepX,
+          Math.floor(aim.x / layout.step + columns / 2) + pad.stepX,
           0,
-          7,
+          columns - 1,
         );
-        const line = clamp(Math.floor((top - aim.y) / row) + pad.stepY, 0, 4);
-        aim.set(...paneCenter(line * 8 + col));
+        const line = clamp(
+          Math.floor((top - aim.y) / row) + pad.stepY,
+          0,
+          rows - 1,
+        );
+        aim.set(...paneCenter(line * columns + col));
       } else {
         const speed = state === CHARGE ? 2.4 : 4.5;
         aim.x = clamp(
           aim.x + pad.x * speed * layout.step * dt,
-          -4 * layout.step,
-          4 * layout.step,
+          -layout.halfWidth,
+          layout.halfWidth,
         );
-        aim.y = clamp(aim.y - pad.y * speed * row * dt, top - 5 * row, top);
+        aim.y = clamp(aim.y - pad.y * speed * row * dt, bottom, top);
       }
       if (state === READY) preview();
     }
@@ -383,7 +394,7 @@ function start() {
         ` sur ${BALLS_PER_ROUND} tirs</p><p>Meilleur score · <b>` +
         record +
         " pts</b></p>"
-      : `<p>Tu as <b>${BALLS_PER_ROUND} balles</b> pour briser les vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>`;
+      : `<p>Tu as <b>${BALLS_PER_ROUND} balles</b> pour viser les ${columns * rows} vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>`;
     if (!end)
       $("section").insertAdjacentHTML(
         "beforeend",
@@ -478,13 +489,13 @@ function start() {
           layout.step *
             0.1 *
             ((e.key === "ArrowRight") - (e.key === "ArrowLeft")),
-        -layout.step * 4,
-        layout.step * 4,
+        -layout.halfWidth,
+        layout.halfWidth,
       );
       aim.y = clamp(
-        aim.y + 0.39 * ((e.key === "ArrowUp") - (e.key === "ArrowDown")),
-        -6,
-        13,
+        aim.y + row * 0.1 * ((e.key === "ArrowUp") - (e.key === "ArrowDown")),
+        bottom,
+        top,
       );
       preview();
     }
@@ -523,7 +534,7 @@ function start() {
         m.material = special && j % 2 ? colors[4] : colors[j % 4];
         m.position.set(
           x + (Math.random() - 0.5) * layout.step * 0.85,
-          y + 3 * (Math.random() - 0.5),
+          y + row * 0.76 * (Math.random() - 0.5),
           -distance + 0.15,
         );
         m.scale.set(

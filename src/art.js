@@ -192,7 +192,7 @@ export function sign() {
   }
   return c.canvas;
 }
-export function windows() {
+export function windows(columns, rows) {
   const c = surface(2400, 1500),
     r = random(345);
   c.fillStyle = gradient(c, 0, 1500, [
@@ -219,9 +219,11 @@ export function windows() {
       w = 5 + r() * 90;
     poly(c, "#ffe9c61c", x, 0, x + w, 0, x + w - 750, 1500, x - 750, 1500);
   }
-  for (let i = 0; i < 40; i++) {
-    const x = (i % 8) * 300,
-      y = Math.floor(i / 8) * 300;
+  // Align each window's blinds and edge shadows with its slice of the reflection.
+  c.scale(c.canvas.width / (columns * 300), c.canvas.height / (rows * 300));
+  for (let i = 0; i < columns * rows; i++) {
+    const x = (i % columns) * 300,
+      y = Math.floor(i / columns) * 300;
     c.fillStyle = "rgba(9,27,56," + (0.08 + r() * 0.32) + ")";
     c.fillRect(x, y, 300, 300);
     if (r() < 0.44) {
