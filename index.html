@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,user-scalable=no"
     />
     <title>Skyline Golf — Hôtel Mirage</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=gamepad" />
   </head>
   <body>
     <canvas
@@ -35,6 +35,12 @@
             d="M7.8 8a4.2 4.2 0 1 1 6.7 3.4Q12 13 12 14.5M12 19v.1"
             stroke-width="2.7"
           />
+        </symbol>
+        <symbol id="controller" viewBox="0 0 24 24">
+          <path
+            d="M7 6h10c3 0 4 3 5 10 0 4-3 4-5 1l-1-2H8l-1 2c-2 3-5 3-5-1C3 9 4 6 7 6Z"
+          />
+          <path d="M6 11h4m-2-2v4m7-1h.1m2-2h.1" />
         </symbol>
         <symbol id="mouse" viewBox="0 0 24 24">
           <rect x="5" y="2" width="14" height="20" rx="7" />
@@ -91,8 +97,9 @@
       ><small>SKYLINE GOLF</small>
       <h1></h1>
       <section></section>
+      <div id="padMenu" hidden></div>
       <button id="action"></button>
     </dialog>
-    <script src="game.js"></script>
+    <script src="game.js?v=gamepad"></script>
   </body>
 </html>

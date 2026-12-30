@@ -419,3 +419,12 @@ p {
     font-size: 17px;
   }
 }
+#padMenu {
+  color: var(--green);
+  text-align: center;
+  font-weight: bold;
+}
+dialog {
+  max-height: calc(100dvh - 92px);
+  touch-action: pan-y;
+}

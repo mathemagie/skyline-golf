@@ -1,5 +1,22 @@
 import * as T from "three";
-import { makeWorld, paneCenter, hitIndex, distance, layout } from "./world.js";
+import {
+  Controller,
+  CROSS,
+  CIRCLE,
+  SQUARE,
+  TRIANGLE,
+  R2,
+  OPTIONS,
+} from "./gamepad.js";
+import {
+  makeWorld,
+  paneCenter,
+  hitIndex,
+  distance,
+  layout,
+  top,
+  row,
+} from "./world.js";
 import {
   flight,
   charge,
@@ -20,7 +37,7 @@ const clamp = T.MathUtils.clamp;
 let audio,
   muted = false;
 function sound(type) {
-  if (muted || !audio) return;
+  if (muted || !audio || audio.state === "suspended") return;
   const rate = audio.sampleRate,
     len = type === 1 ? 0.71 : 0.21;
   const buffer = audio.createBuffer(1, Math.floor(rate * len), rate),
@@ -133,6 +150,24 @@ function start() {
   try {
     record = Number(localStorage.skylineGolfBest) || 0;
   } catch {}
+  const pad = new Controller();
+  let usingPad = false;
+  function showControls(usePad) {
+    usingPad = usePad;
+    $("#hint use").setAttribute("href", usePad ? "#controller" : "#mouse");
+    if (state === CHARGE) {
+      tip.textContent = usePad
+        ? "Relâche dans le vert · ○ Annuler"
+        : "Relâche dans la zone verte !";
+    } else {
+      tip.textContent = usePad
+        ? "Stick pour viser · R2 ou ✕ pour tirer"
+        : touch
+          ? "Glisse pour viser · Relâche pour tirer"
+          : "Maintiens pour charger · Relâche pour tirer";
+    }
+    if (dialog.open) $("#padMenu").hidden = !usePad;
+  }
   function stateTo(next) {
     state = next;
     time = 0;
@@ -141,12 +176,7 @@ function start() {
     target.hidden = !aiming;
     dots.visible = aiming;
     $("#hint").style.visibility = aiming ? "visible" : "hidden";
-    tip.textContent =
-      state === READY
-        ? touch
-          ? "Glisse pour viser · Relâche pour tirer"
-          : "Maintiens pour charger · Relâche pour tirer"
-        : "Relâche dans la zone verte !";
+    showControls(usingPad);
     view.style.cursor = aiming ? "none" : "default";
   }
   function meter(v) {
@@ -165,6 +195,7 @@ function start() {
     camera.updateMatrixWorld();
   }
   function ready() {
+    pointer = null;
     home();
     ball.visible = ballShadow.visible = roof.visible = true;
     ball.position.set(0, launch, 0);
@@ -217,6 +248,7 @@ function start() {
     });
   }
   function aimAt(e) {
+    if (usingPad) showControls(false);
     const y = e.clientY - (e.pointerType === "touch" ? 55 : 0);
     point
       .set((e.clientX / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.4)
@@ -264,7 +296,78 @@ function start() {
     }
   }
   view.onpointercancel = cancel;
-  window.onblur = cancel;
+  function disconnect() {
+    pad.reset();
+    if (pointer === "pad") cancel();
+    if (usingPad) showControls(false);
+  }
+  window.addEventListener("gamepaddisconnected", (e) => {
+    if (pad.index === e.gamepad.index) disconnect();
+  });
+  window.addEventListener("blur", () => {
+    cancel();
+    disconnect();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      cancel();
+      disconnect();
+    }
+  });
+  function pollController(dt) {
+    if (document.hidden || !document.hasFocus()) return;
+    const connecting = pad.index === -1;
+    if (!pad.read(dt)) {
+      if (!connecting) disconnect();
+      return;
+    }
+    // A held shot belongs to the device that started it.
+    if (state === CHARGE && pointer !== "pad") return;
+    const moving = pad.stepX || pad.stepY || pad.x || pad.y;
+    if (!usingPad && (connecting || moving || pad.pressed)) showControls(true);
+    if (dialog.open) {
+      if (pad.tapped(CROSS)) $("#action").click();
+      else if (!$("#close").hidden) {
+        if (pad.tapped(TRIANGLE)) {
+          dialog.close();
+          reset();
+        } else if (pad.tapped(CIRCLE) || pad.tapped(OPTIONS)) dialog.close();
+      }
+      return;
+    }
+    if (pad.tapped(OPTIONS)) {
+      popup(false);
+      return;
+    }
+    if (pad.tapped(SQUARE)) toggle();
+    if (state > CHARGE) return;
+    if (pad.tapped(CIRCLE)) {
+      cancel();
+      return;
+    }
+    if (moving) {
+      if (pad.stepX || pad.stepY) {
+        const col = clamp(
+          Math.floor(aim.x / layout.step + 4) + pad.stepX,
+          0,
+          7,
+        );
+        const line = clamp(Math.floor((top - aim.y) / row) + pad.stepY, 0, 4);
+        aim.set(...paneCenter(line * 8 + col));
+      } else {
+        const speed = state === CHARGE ? 2.4 : 4.5;
+        aim.x = clamp(
+          aim.x + pad.x * speed * layout.step * dt,
+          -4 * layout.step,
+          4 * layout.step,
+        );
+        aim.y = clamp(aim.y - pad.y * speed * row * dt, top - 5 * row, top);
+      }
+      if (state === READY) preview();
+    }
+    if (state === READY && (pad.tapped(CROSS) || pad.tapped(R2))) begin("pad");
+    else if (state === CHARGE && !pad.down(CROSS) && !pad.down(R2)) release();
+  }
   function popup(end) {
     cancel();
     $("h1").textContent = end ? score + " points" : "Comment jouer";
@@ -279,6 +382,15 @@ function start() {
         record +
         " pts</b></p>"
       : "<p>Tu as <b>10 balles</b> pour briser les vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Une vitre vaut <b>100 points</b>, une étoile dorée <b>300</b>. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son.</p>";
+    if (!end)
+      $("section").insertAdjacentHTML(
+        "beforeend",
+        "<p><b>Manette PS4</b> · Stick gauche pour viser, croix directionnelle pour changer de vitre. Maintiens R2 ou ✕ puis relâche dans le vert. ○ annule, □ règle le son et OPTIONS ouvre ce menu.</p>",
+      );
+    $("#padMenu").textContent = end
+      ? "✕ Rejouer"
+      : "✕ Reprendre · △ Recommencer";
+    $("#padMenu").hidden = !usingPad;
     $("#action").textContent = end ? "Rejouer" : "Jouer";
     $("#close").hidden = end;
     $("#close").style.display = end ? "none" : "grid";
@@ -297,13 +409,19 @@ function start() {
     reset();
     $("#reset").blur();
   };
-  $("#info").onclick = () => popup(false);
+  $("#info").onclick = () => {
+    unlock();
+    popup(false);
+  };
   $("#audio").onclick = () => {
     toggle();
     $("#audio").blur();
   };
   window.onkeydown = (e) => {
     if (dialog.open || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (state === CHARGE && pointer === "pad") return;
+    if (usingPad && (e.code === "Space" || e.key.startsWith("Arrow")))
+      showControls(false);
     if (e.code === "KeyR") reset();
     if (e.code === "KeyM" && !e.repeat) toggle();
     if (state > CHARGE) return;
@@ -478,9 +596,11 @@ function start() {
   reset();
   let prev = performance.now();
   function loop(now) {
+    const dt = clamp((now - prev) / 1000, 0, 0.06);
+    pollController(dt);
     if (!dialog.open && (state !== READY || dirty)) {
       dirty = false;
-      if (state !== READY) animate(Math.min(0.06, (now - prev) / 1000));
+      if (state !== READY) animate(dt);
       renderer.render(scene, camera);
     }
     prev = now;

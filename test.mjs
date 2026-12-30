@@ -13,7 +13,7 @@ for (let i = 0; i < 40; i++) {
 assert.equal(charge(1), 1);
 assert.ok(charge(0.5) < perfect);
 const browser = await chromium.launch({ channel: "chrome" });
-const url = new URL("index.html", import.meta.url).href;
+const url = process.env.GAME_URL || new URL("index.html", import.meta.url).href;
 try {
   const page = await browser.newPage({
     viewport: { width: 1100, height: 688 },
@@ -90,9 +90,117 @@ try {
   });
   await advance(65);
   assert.equal(await score(), "00300");
+  await click("#reset");
+  await page.setViewportSize({ width: 1100, height: 688 });
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    window.pad = {
+      connected: true,
+      id: "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+      mapping: "standard",
+      index: 1,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    };
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [null, pad.connected ? pad : null],
+    });
+  });
+  const control = (buttons = {}, frames = 1, axes = [0, 0]) =>
+    page.evaluate(
+      ({ buttons, frames, axes }) => {
+        pad.axes = axes;
+        pad.buttons.forEach((button, i) => {
+          button.value = buttons[i] ?? 0;
+          button.pressed = button.value > 0.5;
+        });
+        advance(frames);
+      },
+      { buttons, frames, axes },
+    );
+  const position = () =>
+    page
+      .locator("#reticle")
+      .evaluate((el) => [parseFloat(el.style.left), parseFloat(el.style.top)]);
+  const remaining = () => page.locator("#balls").textContent();
+  const power = () => page.locator("#percent").textContent();
+  await control();
+  assert.match(await page.locator("#tip").textContent(), /R2/);
+  const center = await position();
+  await control({}, 20, [0.1, -0.1]);
+  assert.deepEqual(await position(), center);
+  await control({}, 4, [1, -0.5]);
+  const moved = await position();
+  assert.ok(moved[0] > center[0] && moved[1] < center[1]);
+
+  // OPTIONS opens help, triangle restarts only from the menu.
+  await control({ 9: 1 }, 4);
+  assert.ok(await page.locator("dialog").isVisible());
+  await control({ 3: 1 });
+  assert.deepEqual(await position(), center);
+  await control({ 7: 1 }, 10);
+  assert.notEqual(await power(), "0 %");
+  await control({ 7: 1, 1: 1 });
+  await control({ 7: 1 }, 4);
+  await control();
+  assert.equal(await power(), "0 %");
+  assert.equal(await remaining(), "10");
+  await control({ 0: 1 }, 8);
+  await page.evaluate(() => {
+    pad.connected = false;
+    advance(5);
+  });
+  assert.equal(await power(), "0 %");
+  assert.doesNotMatch(await page.locator("#tip").textContent(), /R2/);
+  await page.evaluate(() => {
+    pad.connected = true;
+  });
+  await control({ 0: 1 }, 10);
+  await control();
+  assert.equal(await remaining(), "10");
+  await control({ 7: 1 }, 10);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await control({ 7: 1 }, 10);
+  await control();
+  assert.equal(await power(), "0 %");
+  assert.equal(await remaining(), "10");
+
+  // Move one pane up and left onto a star. Test analog trigger hysteresis.
+  await control({ 12: 1, 14: 1 });
+  await control({ 7: 0.45 }, 17);
+  await control({ 7: 0.2 }, 2);
+  assert.equal(await power(), "100 %");
+  await control({}, 70);
+  assert.equal(await score(), "00300");
+  assert.equal(await remaining(), "09");
+  // Finish the round using only the controller.
+  for (const dir of [15, 15, 15, 15, 13, 14, 14, 14, 14]) {
+    await control({ [dir]: 1 });
+    await control({ 0: 1 }, 19);
+    await control({}, 70);
+  }
+  assert.equal(await remaining(), "00");
+  assert.equal(await score(), "02525");
+  assert.ok(await page.locator("dialog").isVisible());
+  await control({ 0: 1 }, 10);
+  await control();
+  assert.equal(await remaining(), "10");
+  assert.equal(await power(), "0 %");
+  assert.equal(await score(), "00000");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "getGamepads", {
+      value: () => {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+    advance(2);
+  });
+  await shoot(465, 250);
+  assert.equal(await score(), "00300");
   assert.deepEqual(errors, []);
   console.log(
-    "OK · Physics, 40 panes, full round, bonus, streak, miss, replay, keyboard and touch",
+    "OK · Physics, 40 panes, full round, bonus, streak, miss, replay, keyboard, touch and simulated DualShock 4",
   );
 } finally {
   await browser.close();
