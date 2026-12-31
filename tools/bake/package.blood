@@ -1,0 +1,6 @@
+Package {
+    name: "bake"
+    version: "0.1.0"
+    entry: "bake.main"
+    deps: []
+}

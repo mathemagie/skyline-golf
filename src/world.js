@@ -53,19 +53,15 @@ function texture(img) {
   tex.anisotropy = 4;
   return tex;
 }
-function grain(base, n) {
-  const c = surface(768, 768),
-    r = random(45);
-  c.fillStyle = base;
+// Blood bakes the repeating grain. Keep the markings at full resolution.
+function grain(tile) {
+  const c = surface(768, 768);
+  c.fillStyle = c.createPattern(tile, "repeat");
   c.fillRect(0, 0, 768, 768);
-  for (let i = 0; i < n; i++) {
-    c.fillStyle = r() < 0.5 ? "#070a2666" : "#fff79d50";
-    c.fillRect(r() * 768, r() * 768, 1 + r() * 2, 1 + r() * 3);
-  }
   return c;
 }
-function grass() {
-  const c = grain("#2d8560", 170000);
+function grass(tile) {
+  const c = grain(tile);
   for (let i = 0; i < 8; i += 2) {
     c.fillStyle = "#063c3619";
     c.fillRect(96 * i, 0, 96, 768);
@@ -117,7 +113,7 @@ function ballMap(diffuse = false) {
   }
   return diffuse ? texture(c.canvas) : new T.CanvasTexture(c.canvas);
 }
-export function makeWorld(canvas, points) {
+export function makeWorld(canvas, points, grassTile, roofTile) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -218,22 +214,26 @@ export function makeWorld(canvas, points) {
   );
   const glazing = mapped(texture(windows(columns, rows))),
     gold = mapped(texture(bonus()));
-  const panes = [];
-  for (let i = 0; i < floors * columns; i++) {
-    const geo = quad.clone(),
-      uv = geo.attributes.uv;
-    for (let j = 0; j < 4; j++)
-      uv.setXY(
-        j,
-        ((i % columns) + uv.getX(j)) / columns,
-        1 - ((Math.floor(i / columns) % rows) + 1 - uv.getY(j)) / rows,
-      );
-    const [x, y] = paneCenter(i);
-    const m = mesh(hotel, geo, glazing, x, y, 0);
-    m.scale.set(column - frameWidth, row - frameHeight, 1);
-    m.userData.geo = geo;
-    panes.push(m);
-  }
+  // Static vertices and atlas UVs. Only the list of intact triangles changes.
+  const paneCount = columns * floors;
+  const paneWidth = column - frameWidth, paneHeight = row - frameHeight;
+  const panes = Array.from({ length: paneCount }, (_, i) => paneCenter(i));
+  const glass = new T.BufferGeometry();
+  const vertices = new T.BufferAttribute(new Float32Array(paneCount * 12), 3);
+  const uvs = new T.BufferAttribute(new Float32Array(paneCount * 8), 2);
+  const indices = new T.BufferAttribute(new Uint16Array(paneCount * 6), 1);
+  panes.forEach(([x, y], i) => {
+    for (let j = 0; j < 4; j++) {
+      const u = quad.attributes.uv.getX(j), v = quad.attributes.uv.getY(j);
+      vertices.setXYZ(i * 4 + j, x + (u - 0.5) * paneWidth, y + (v - 0.5) * paneHeight, 0);
+      uvs.setXY(i * 4 + j, ((i % columns) + u) / columns,
+        1 - ((Math.floor(i / columns) % rows) + 1 - v) / rows);
+    }
+  });
+  glass.setAttribute("position", vertices);
+  glass.setAttribute("uv", uvs);
+  glass.setIndex(indices);
+  mesh(hotel, glass, glazing, 0, 0, 0);
   // A broken pane retains an irregular fringe of reflective glass.
   const randomEdge = random(355),
     edgeVertices = [];
@@ -259,43 +259,49 @@ export function makeWorld(canvas, points) {
     transparent: true,
     opacity: 0.81,
   });
-  // One draw call per value. Unplayable floors and broken panes stay unmarked.
+  function paneBatch(geometry, material) {
+    const batch = new T.InstancedMesh(geometry, material, columns * rows);
+    hotel.add(batch);
+    return batch;
+  }
+  const starsBatch = paneBatch(quad, gold);
+  const brokenBatch = paneBatch(edge, fracture);
   function makeLabels(value, special) {
     const material = mapped(texture(pointLabel(value, special)), true);
     material.depthWrite = false;
-    const labels = new T.InstancedMesh(quad, material, columns * rows);
-    hotel.add(labels);
-    return labels;
+    return paneBatch(quad, material);
   }
   const standardLabels = makeLabels(points.regular, false);
   const bonusLabels = makeLabels(points.gold, true);
+  const batches = [starsBatch, brokenBatch, standardLabels, bonusLabels];
+  const paneMatrix = new T.Matrix4().makeScale(paneWidth, paneHeight, 1);
   const labelMatrix = new T.Matrix4();
   function updatePanes(broken, stars) {
     // Compensate for the compressed facade on narrow screens.
     const stretch = Math.min(1.48, 1 / hotel.scale.x);
     labelMatrix.makeScale(2.6 * stretch, 1.48 * stretch * hotel.scale.x, 1);
-    standardLabels.count = bonusLabels.count = 0;
-    panes.forEach((p, i) => {
-      if (broken.has(i)) {
-        p.material = fracture;
-        p.geometry = edge;
-        return;
-      }
+    for (const batch of batches) batch.count = 0;
+    let count = 0;
+    panes.forEach(([x, y], i) => {
+      const shattered = broken.has(i);
       const special = stars.has(i);
-      p.material = special ? gold : glazing;
-      p.geometry = special ? quad : p.userData.geo;
-      if (i >= columns * rows) return;
+      if (shattered || special) {
+        const batch = shattered ? brokenBatch : starsBatch;
+        batch.setMatrixAt(batch.count++, paneMatrix.setPosition(x, y, 0));
+      } else {
+        for (const corner of quad.index.array) indices.array[count++] = i * 4 + corner;
+      }
+      if (shattered || i >= columns * rows) return;
       const labels = special ? bonusLabels : standardLabels;
-      labelMatrix.setPosition(
-        p.position.x,
-        p.position.y - (special ? 0.35 : 0),
-        0.02,
-      );
+      labelMatrix.setPosition(x, y - (special ? 0.35 : 0), 0.02);
       labels.setMatrixAt(labels.count++, labelMatrix);
     });
-    for (const labels of [standardLabels, bonusLabels]) {
-      labels.instanceMatrix.needsUpdate = true;
-      labels.computeBoundingSphere();
+    glass.setDrawRange(0, count);
+    indices.needsUpdate = true;
+    for (const batch of batches) {
+      batch.visible = batch.count > 0;
+      batch.instanceMatrix.needsUpdate = true;
+      batch.computeBoundingSphere();
     }
   }
   function box(parent, x, y, z, w, h, d, mat) {
@@ -305,7 +311,7 @@ export function makeWorld(canvas, points) {
   }
   const roof = new T.Group();
   scene.add(roof);
-  const tiles = grain("#bc8673", 52000);
+  const tiles = grain(roofTile);
   tiles.fillStyle = "#382b4355";
   tiles.fillRect(0, 0, 768, 4);
   tiles.fillRect(0, 0, 4, 768);
@@ -319,7 +325,7 @@ export function makeWorld(canvas, points) {
   box(roof, 0, 0.045, -4.27, 27, 0.16, 0.41, flat("#995e57"));
   box(roof, 0, 0.15, -4.27, 27, 0.053, 0.46, flat("#ffc383"));
   box(roof, 0, 0.001, -0.15, 3.58, 0.05, 4.5, flat("#122e36"));
-  const mat = plane(roof, 0, 0.028, -0.15, 3.49, 4.42, mapped(grass()));
+  const mat = plane(roof, 0, 0.028, -0.15, 3.49, 4.42, mapped(grass(grassTile)));
   mat.rotation.x = -Math.PI / 2;
   const shadow = surface(180, 180),
     g = shadow.createRadialGradient(90, 90, 0, 90, 90, 90);

@@ -1,4 +1,6 @@
 import * as T from "three";
+import grassTile from "./grass.webp";
+import roofTile from "./roof.webp";
 import {
   Controller,
   CROSS,
@@ -26,17 +28,25 @@ import {
   shotTime,
   height,
   launch,
-  perfect,
+  onTarget,
 } from "./physics.js";
+import {
+  BALLS_PER_ROUND,
+  STREAK_STEP,
+  PANE_POINTS,
+  GOLD_PANES,
+  readRecord,
+  finishRound,
+  resultMessage,
+} from "./record.js";
 
-const BALLS_PER_ROUND = 50;
-const PANE_POINTS = { regular: 100, gold: 300 };
 const $ = (s) => document.querySelector(s);
 const view = $("#view"),
   dialog = $("dialog"),
   target = $("#reticle"),
   tip = $("#tip"),
-  feedback = $("#feedback");
+  feedback = $("#feedback"),
+  gauge = $(".meter");
 const touch = matchMedia("(pointer:coarse)").matches;
 const clamp = T.MathUtils.clamp;
 let audio,
@@ -82,7 +92,7 @@ function toggle() {
   $("#audio").ariaLabel = muted ? "Activer le son" : "Couper le son";
   unlock();
 }
-function start() {
+function start([grass, concrete]) {
   const {
     scene,
     camera,
@@ -94,29 +104,30 @@ function start() {
     resize,
     updatePanes,
     roof,
-  } = makeWorld(view, PANE_POINTS);
+  } = makeWorld(view, PANE_POINTS, grass, concrete);
   const aim = new T.Vector2(),
     origin = new T.Vector3(0, 1.35, 3.3),
     point = new T.Vector3();
-  const dots = new T.Group();
-  scene.add(dots);
-  const sphere = new T.SphereGeometry(1, 12, 8),
-    white = new T.MeshBasicMaterial({ color: 0xffffff });
-  for (let i = 0; i < 32; i++) dots.add(new T.Mesh(sphere, white));
-  const trail = new T.Group();
-  scene.add(trail);
-  for (let i = 0; i < 32; i++) {
-    const m = new T.Mesh(
-      sphere,
-      new T.MeshBasicMaterial({
-        transparent: true,
-        opacity: 0.36 * (1 - i / 32),
-        depthWrite: false,
-      }),
-    );
-    m.scale.setScalar(0.078 * (1 - i / 35));
-    trail.add(m);
+  // These small groups move every frame. Avoid stale culling bounds and
+  // upload one contiguous set of transforms per effect.
+  function effect(geometry, material, count) {
+    const batch = new T.InstancedMesh(geometry, material, count);
+    batch.frustumCulled = false;
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(batch);
+    return batch;
   }
+  const matrix = new T.Matrix4();
+  const sphere = new T.SphereGeometry(1, 12, 8);
+  const dots = effect(sphere, new T.MeshBasicMaterial(), 32);
+  const trailGeo = sphere.clone();
+  const fade = new T.InstancedBufferAttribute(new Float32Array(32 * 4), 4);
+  for (let i = 0; i < fade.count; i++)
+    fade.setXYZW(i, 1, 1, 1, 0.36 * (1 - i / fade.count));
+  trailGeo.setAttribute("color", fade);
+  const trail = effect(trailGeo, new T.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false,
+  }), fade.count);
   const shards = [];
   const tri = new T.BufferGeometry();
   tri.setAttribute(
@@ -127,13 +138,23 @@ function start() {
     ),
   );
   const colors = [0xfff9d4, 0x68d4db, 0xdafbff, 0x9ec9da, 0xffbd36].map(
-    (color) => new T.MeshBasicMaterial({ color, side: T.DoubleSide }),
+    (color) => new T.Color(color),
   );
-  for (let i = 0; i < 96; i++) {
-    const m = new T.Mesh(tri, colors[i % 4]);
-    m.visible = false;
-    scene.add(m);
-    shards.push({ m, v: new T.Vector3(), spin: Math.random() * 17 - 8 });
+  const glassBits = effect(tri, new T.MeshBasicMaterial({ side: T.DoubleSide }), 96);
+  for (let i = 0; i < glassBits.count; i++) {
+    shards.push({ m: new T.Object3D(), v: new T.Vector3(), spin: Math.random() * 17 - 8 });
+  }
+  function updateShards(dt) {
+    if (!glassBits.visible) return;
+    shards.forEach(({ m, v, spin }, i) => {
+      v.y -= 13 * dt;
+      m.position.addScaledVector(v, dt);
+      m.rotation.x += dt * spin;
+      m.rotation.y += dt * 5;
+      m.updateMatrix();
+      glassBits.setMatrixAt(i, m.matrix);
+    });
+    glassBits.instanceMatrix.needsUpdate = true;
   }
   const READY = 0,
     CHARGE = 1,
@@ -150,11 +171,9 @@ function start() {
     power,
     duration,
     pointer,
-    record = 0,
+    record = readRecord(),
+    shots,
     dirty = true;
-  try {
-    record = Number(localStorage.skylineGolfBest) || 0;
-  } catch {}
   const pad = new Controller();
   let usingPad = false;
   function showControls(usePad) {
@@ -163,13 +182,13 @@ function start() {
     if (state === CHARGE) {
       tip.textContent = usePad
         ? "Relâche dans le vert · ○ Annuler"
-        : "Relâche dans la zone verte !";
+        : "Relâche dans le vert · Or ×2";
     } else {
       tip.textContent = usePad
         ? "Stick pour viser · R2 ou ✕ pour tirer"
         : touch
-          ? "Glisse pour viser · Relâche pour tirer"
-          : "Maintiens pour charger · Relâche pour tirer";
+          ? "Glisse pour viser une vitre"
+          : "Vise une vitre · Maintiens le clic";
     }
     if (dialog.open) $("#padMenu").hidden = !usePad;
   }
@@ -178,7 +197,7 @@ function start() {
     time = 0;
     const aiming = state <= CHARGE;
     trail.visible = state === AIR;
-    target.hidden = !aiming;
+    target.hidden = gauge.hidden = !aiming;
     dots.visible = aiming;
     $("#hint").style.visibility = aiming ? "visible" : "hidden";
     showControls(usingPad);
@@ -186,13 +205,26 @@ function start() {
   }
   function meter(v) {
     power = v;
-    $("#percent").textContent = Math.round(100 * v) + " %";
-    $("#fill").style.width = 100 * v + "%";
-    $("#needle").style.left = "calc(" + v * 100 + "% - 2px)";
+    const bonus = v === 1;
+    gauge.classList.toggle("perfect", bonus);
+    $("#percent").textContent = Math.floor(100 * v) + " %";
+    // The last segment is a dedicated gold target, reached only at 100%.
+    const pos = bonus ? 97 : v * 94;
+    $("#fill").style.width = pos + "%";
+    $("#needle").style.left = "calc(" + pos + "% - 2px)";
   }
   function hud() {
     $("#score").textContent = String(score).padStart(5, "0");
     $("#balls").textContent = String(balls).padStart(2, "0");
+    const ghost = $("#ghost");
+    if (!record.shots || !shots.length) {
+      ghost.textContent = record.best ? `Record · ${record.best} pts` : "";
+      return;
+    }
+    const delta = score - record.shots[shots.length - 1];
+    ghost.textContent = delta === 0
+      ? "À égalité avec ton record"
+      : `${Math.abs(delta)} pts ${delta > 0 ? "d’avance" : "de retard"} sur ton record`;
   }
   function home() {
     camera.position.copy(origin);
@@ -208,7 +240,7 @@ function start() {
     club.position.set(0.34, 0.14, 0.044);
     club.rotation.set(0, 0, 0);
     clubShadow.visible = true;
-    shards.forEach((s) => (s.m.visible = false));
+    glassBits.visible = false;
     feedback.textContent = "";
     meter(0);
     stateTo(READY);
@@ -218,8 +250,9 @@ function start() {
     balls = BALLS_PER_ROUND;
     $("#ballTotal").textContent = " / " + BALLS_PER_ROUND;
     score = streak = 0;
+    shots = [];
     broken = new Set();
-    stars = new Set([13, 28, 51]);
+    stars = new Set(GOLD_PANES);
     aim.set(...paneCenter(24));
     updatePanes(broken, stars);
     hud();
@@ -230,8 +263,10 @@ function start() {
     const pane = hitIndex(aim.x, aim.y);
     target.classList.toggle("on-glass", pane !== -1 && !broken.has(pane));
     point.set(aim.x, aim.y, -distance).project(camera);
-    target.style.left = ((point.x + 1) * innerWidth) / 2 + "px";
-    target.style.top = ((1 - point.y) * innerHeight) / 2 + "px";
+    const targetX = ((point.x + 1) * innerWidth) / 2;
+    const targetY = ((1 - point.y) * innerHeight) / 2;
+    target.style.left = targetX + "px";
+    target.style.top = targetY + "px";
     const dt = state === READY ? flight : shotTime(power);
     // Space the guide dots in screen space, even very close to the camera.
     const count = clamp(
@@ -239,21 +274,19 @@ function start() {
       8,
       32,
     );
-    dots.children.forEach((dot, i) => {
-      dot.visible = i < count;
-      if (!dot.visible) return;
+    dots.count = 0;
+    for (let i = 0; i < count; i++) {
       const k = 0.09 + (0.91 * i) / count,
         f = (k * origin.z) / (origin.z + distance * (1 - k));
-      const y = height(aim.y, f * dt, dt);
-      dot.position.set(aim.x * f, y, -distance * f);
-      point.copy(dot.position).project(camera);
-      const dx =
-        ((point.x + 1) * innerWidth) / 2 - parseFloat(target.style.left);
-      const dy =
-        ((1 - point.y) * innerHeight) / 2 - parseFloat(target.style.top);
-      dot.visible = dx * dx + dy * dy > 570;
-      dot.scale.setScalar((0.0037 - 0.0019 * k) * (origin.z + distance * f));
-    });
+      const x = aim.x * f, y = height(aim.y, f * dt, dt), z = -distance * f;
+      point.set(x, y, z).project(camera);
+      const dx = ((point.x + 1) * innerWidth) / 2 - targetX;
+      const dy = ((1 - point.y) * innerHeight) / 2 - targetY;
+      if (dx * dx + dy * dy <= 570) continue;
+      const r = (0.0037 - 0.0019 * k) * (origin.z + distance * f);
+      dots.setMatrixAt(dots.count++, matrix.makeScale(r, r, r).setPosition(x, y, z));
+    }
+    dots.instanceMatrix.needsUpdate = true;
   }
   function aimAt(e) {
     if (usingPad) showControls(false);
@@ -338,6 +371,7 @@ function start() {
     const moving = pad.stepX || pad.stepY || pad.x || pad.y;
     if (!usingPad && (connecting || moving || pad.pressed)) showControls(true);
     if (dialog.open) {
+      if (pad.stepY) dialog.scrollTop += pad.stepY * 90;
       if (pad.tapped(CROSS)) $("#action").click();
       else if (!$("#close").hidden) {
         if (pad.tapped(TRIANGLE)) {
@@ -384,30 +418,46 @@ function start() {
     if (state === READY && (pad.tapped(CROSS) || pad.tapped(R2))) begin("pad");
     else if (state === CHARGE && !pad.down(CROSS) && !pad.down(R2)) release();
   }
+  function help() {
+    const keyboard = `<p><b>Clavier</b> · Flèches pour viser, espace pour charger et tirer. R recommence, M règle le son et F bascule en plein écran.</p>`;
+    const controller = `<p><b>Manette PS4</b> · Vise avec le stick gauche ou change de vitre avec la croix. Maintiens R2 ou ✕ pour charger. ○ annule, □ règle le son et OPTIONS ouvre l’aide.</p>`;
+    const aimTip = usingPad ? "Vise avec le stick gauche." : touch
+      ? "Glisse le doigt pour viser." : "Vise une vitre numérotée.";
+    const holdTip = usingPad ? "Maintiens R2 ou ✕." : touch
+      ? "Maintiens pour charger." : "Maintiens le clic ou la touche Espace.";
+    return `<p class="goal">${BALLS_PER_ROUND} balles · ${columns * rows} vitres</p>
+      <ol class="steps">
+        <li>${aimTip}</li>
+        <li>${holdTip}</li>
+        <li><span>Relâche <b>dans le vert</b>.</span></li>
+      </ol>
+      <div class="points">
+        <p>Vitre · ${PANE_POINTS.regular} points <span>★ ${PANE_POINTS.gold} points</span></p>
+        <p>Chaque vitre brisée à la suite ajoute ${STREAK_STEP} points de plus.</p>
+        <p><span>Or ×2</span> · À 100 %, double tes points, série comprise.</p>
+      </div>
+      <details ${usingPad ? "open" : ""}>
+        <summary>Clavier et manette</summary>
+        ${usingPad ? controller + keyboard : keyboard + controller}
+      </details>`;
+  }
   function popup(end) {
     cancel();
+    const previousBest = record.best;
+    if (end) record = finishRound(record, shots);
     $("h1").textContent = end ? score + " points" : "Comment jouer";
     $("section").innerHTML = end
-      ? "<p>" +
-        broken.size +
-        " vitre" +
-        (broken.size !== 1 ? "s" : "") +
-        " brisée" +
-        (broken.size !== 1 ? "s" : "") +
-        ` sur ${BALLS_PER_ROUND} tirs</p><p>Meilleur score · <b>` +
-        record +
-        " pts</b></p>"
-      : `<p>Tu as <b>${BALLS_PER_ROUND} balles</b> pour viser les ${columns * rows} vitres du Mirage.</p><p>Vise avec la souris ou le doigt. Maintiens pour charger et relâche dans le vert pour atteindre le viseur. Un tir moins puissant tombe plus bas.</p><p>Chaque vitre affiche sa valeur de base, <b>${PANE_POINTS.regular} points</b> ou <b>${PANE_POINTS.gold}</b> pour une étoile dorée. Chaque réussite consécutive ajoute 25 points de plus.</p><p>Clavier · Flèches pour viser, espace pour tirer, R pour recommencer, M pour le son et F pour le plein écran.</p>`;
-    if (!end)
-      $("section").insertAdjacentHTML(
-        "beforeend",
-        "<p><b>Manette PS4</b> · Stick gauche pour viser, croix directionnelle pour changer de vitre. Maintiens R2 ou ✕ puis relâche dans le vert. ○ annule, □ règle le son et OPTIONS ouvre ce menu.</p>",
-      );
+      ? `<p>${broken.size} vitre${broken.size !== 1 ? "s" : ""} brisée${broken.size !== 1 ? "s" : ""} sur ${BALLS_PER_ROUND} tirs</p>
+         <p id="result">${resultMessage(score, previousBest)}</p>
+         ${record.best ? `<progress value="${score}" max="${record.best}" aria-label="Score par rapport au record"></progress>
+         <small>Record · ${record.best} pts</small>` : ""}`
+      : help();
     $("#padMenu").textContent = end
       ? "✕ Rejouer"
       : "✕ Reprendre · △ Recommencer";
     $("#padMenu").hidden = !usingPad;
-    $("#action").textContent = end ? "Rejouer" : "Jouer";
+    const started = shots.length > 0 || state > CHARGE;
+    $("#action").textContent = end ? "Rejouer" : started ? "Reprendre" : "Jouer";
     $("#close").hidden = end;
     $("#close").style.display = end ? "none" : "grid";
     dialog.oncancel = (e) => {
@@ -418,7 +468,8 @@ function start() {
       if (end) reset();
     };
     dialog.showModal();
-    $("#action").focus();
+    $("#action").focus({ preventScroll: true });
+    dialog.scrollTop = 0;
   }
   $("#close").onclick = () => dialog.close();
   $("#reset").onclick = () => {
@@ -525,18 +576,20 @@ function start() {
     if (success) {
       broken.add(i);
       updatePanes(broken, stars);
-      const points =
-        (special ? PANE_POINTS.gold : PANE_POINTS.regular) + 25 * streak++;
+      const base = special ? PANE_POINTS.gold : PANE_POINTS.regular;
+      const bonus = power === 1;
+      const points = (base + STREAK_STEP * streak) * (bonus ? 2 : 1);
+      streak++;
       score += points;
       feedback.textContent =
+        (bonus ? "PARFAIT ×2\n" : "") +
         (special ? "★ " : "") +
         "+" +
         points +
         (streak > 1 ? "  ·  SÉRIE " + streak : "");
       const [x, y] = paneCenter(i);
       shards.forEach(({ m, v }, j) => {
-        m.visible = true;
-        m.material = special && j % 2 ? colors[4] : colors[j % 4];
+        glassBits.setColorAt(j, special && j % 2 ? colors[4] : colors[j % 4]);
         m.position.set(
           x + (Math.random() - 0.5) * layout.step * 0.85,
           y + row * 0.76 * (Math.random() - 0.5),
@@ -553,13 +606,21 @@ function start() {
           Math.random() * 8,
         );
       });
+      glassBits.instanceColor.needsUpdate = true;
+      glassBits.visible = true;
+      updateShards(0);
       sound(1);
     } else {
       streak = 0;
-      feedback.textContent =
-        i !== -1 ? "DÉJÀ BRISÉE" : power < perfect ? "TROP COURT !" : "RATÉ !";
+      feedback.textContent = i !== -1
+        ? "DÉJÀ BRISÉE\nVISE UN NOMBRE"
+        : power < onTarget && hitIndex(aim.x, aim.y) !== -1
+          ? "TROP COURT !\nRELÂCHE DANS LE VERT"
+          : "VISE LE CENTRE\nDE LA VITRE";
       sound(2);
     }
+    shots.push(score);
+    feedback.classList.toggle("perfect", success && power === 1);
     feedback.animate(
       [
         { opacity: 0, scale: 0.7 },
@@ -616,57 +677,67 @@ function start() {
         f = t / duration;
       ball.position.set(aim.x * f, height(aim.y, t, duration), -distance * f);
       ball.rotation.x -= dt * 16;
-      trail.children.forEach((m, i) => {
+      for (let i = 0; i < trail.count; i++) {
         const u = Math.max(0, f - 0.005 * (i + 1));
-        m.position.set(
-          aim.x * u,
-          height(aim.y, u * duration, duration),
-          -distance * u,
+        const r = 0.078 * (1 - i / 35);
+        matrix.makeScale(r, r, r).setPosition(
+          aim.x * u, height(aim.y, u * duration, duration), -distance * u,
         );
-      });
+        trail.setMatrixAt(i, matrix);
+      }
+      trail.instanceMatrix.needsUpdate = true;
       club.position.set(-time * 5, 0.15 + time * 3, 0.22 - time * 8);
       follow(f);
       roof.visible = f < 0.16;
       if (f >= 1) impact();
     } else if (state === HIT) {
-      for (const { m, v, spin } of shards)
-        if (m.visible) {
-          v.y -= 13 * dt;
-          m.position.addScaledVector(v, dt);
-          m.rotation.x += dt * spin;
-          m.rotation.y += dt * 5;
-        }
+      updateShards(dt);
       if (time > 1.03 && balls) {
         const f = clamp(1 - (time - 1.03) / 0.49, 0, 1);
         follow(f);
         roof.visible = f < 0.4;
         if (!f) ready();
       } else if (time > 1.43 && !balls) {
-        record = Math.max(score, record);
-        try {
-          localStorage.skylineGolfBest = record;
-        } catch {}
         popup(true);
       }
     }
   }
   const originSwing = new T.Vector3(0, 0.15, 0.224);
   reset();
-  let prev = performance.now();
+  let prev = performance.now(), firstFrame = true;
   function loop(now) {
-    const dt = clamp((now - prev) / 1000, 0, 0.06);
-    pollController(dt);
+    const elapsed = Math.max(0, (now - prev) / 1000);
+    const dt = Math.min(elapsed, 0.06);
+    if (!firstFrame) pollController(dt);
     if (!dialog.open && (state !== READY || dirty)) {
       dirty = false;
-      if (state !== READY) animate(dt);
+      // Dropped frames must not stretch the 100 ms bonus window.
+      if (state !== READY) animate(state === CHARGE ? elapsed : dt);
       renderer.render(scene, camera);
+      if (firstFrame) {
+        document.body.classList.remove("loading");
+        firstFrame = false;
+      }
     }
     prev = now;
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
 }
+async function decodeTile(src) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+}
 Promise.all([
+  decodeTile(grassTile),
+  decodeTile(roofTile),
   document.fonts.load("325px Script"),
   document.fonts.load("152px Digit"),
-]).then(start);
+]).then(start).catch((error) => {
+  console.error(error);
+  const notice = $("#screenNotice");
+  notice.style.visibility = "visible";
+  notice.textContent = "Impossible de charger le jeu. Vérifie que WebGL 2 est activé puis recharge la page.";
+});

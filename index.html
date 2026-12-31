@@ -7,9 +7,11 @@
       content="width=device-width,initial-scale=1,user-scalable=no"
     />
     <title>Skyline Golf — Hôtel Mirage</title>
-    <link rel="stylesheet" href="style.css?v=points" />
+    <link rel="preload" as="image" href="intro-wide.webp" media="(orientation: landscape)" />
+    <link rel="preload" as="image" href="intro-tall.webp" media="(orientation: portrait)" />
+    <link rel="stylesheet" href="style.css?v=simple" />
   </head>
-  <body>
+  <body class="loading">
     <canvas
       id="view"
       aria-label="Golf sur le toit, vise les vitres de l’hôtel Mirage"
@@ -72,6 +74,7 @@
           <small>BALLES</small
           ><b><em></em><span id="balls"></span><sub id="ballTotal"></sub></b>
         </div>
+        <span id="ghost" aria-live="polite"></span>
       </div>
       <nav>
         <button id="audio" aria-label="Couper le son" title="Son (M)">
@@ -98,7 +101,7 @@
     <div id="reticle"><i></i><i></i></div>
     <div id="feedback" aria-live="polite"></div>
     <div class="meter panel">
-      <div><small>PUISSANCE</small><strong id="percent">0 %</strong></div>
+      <div><small>PUISSANCE</small><span id="double">×2</span><strong id="percent">0 %</strong></div>
       <div class="track">
         <div id="fill"></div>
         <div id="zone"></div>
@@ -108,14 +111,14 @@
     <div id="hint">
       <svg><use href="#mouse" /></svg><span id="tip"></span>
     </div>
-    <dialog>
+    <dialog aria-labelledby="dialogTitle">
       <button id="close" aria-label="Fermer">×</button
       ><small>SKYLINE GOLF</small>
-      <h1></h1>
+      <h1 id="dialogTitle"></h1>
       <section></section>
       <div id="padMenu" hidden></div>
       <button id="action"></button>
     </dialog>
-    <script src="game.js?v=50-balles"></script>
+    <script src="game.js?v=simple"></script>
   </body>
 </html>

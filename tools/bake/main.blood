@@ -1,0 +1,59 @@
+namespace bake
+
+// One tile covers 1/36 of a 768 x 768 canvas. Wrap strokes over the
+// borders so the repeated pattern has no seams. Work in quarter pixels.
+priv const SIDE: u64 = 128
+
+priv fn grain(base: [u8], strokes: u64) -> Vec<u8> {
+    let rng = std.rand.seeded(45)
+    let pixels = Vec.with_capacity<u8>(SIDE * SIDE * 3)
+    for _ in 0..(SIDE * SIDE) {
+        for channel in base {
+            pixels.push(channel)
+        }
+    }
+    let shadow: Vec<u8> = [7, 10, 38, 102]
+    let light: Vec<u8> = [255, 247, 157, 80]
+    for _ in 0..strokes {
+        let color = if rng.below(2) == 0 { shadow.view_of() } else { light.view_of() }
+        let x = rng.below(4 * SIDE)
+        let y = rng.below(4 * SIDE)
+        let right = x + 4 + rng.below(9)
+        let bottom = y + 4 + rng.below(13)
+        for j in (y / 4)..((bottom + 3) / 4) {
+            let h = std.num.min(bottom, j * 4 + 4) - std.num.max(y, j * 4)
+            for i in (x / 4)..((right + 3) / 4) {
+                let w = std.num.min(right, i * 4 + 4) - std.num.max(x, i * 4)
+                let alpha = color[3].to_u64() * h * w / 16
+                let offset = ((j % SIDE) * SIDE + i % SIDE) * 3
+                for c in 0..3 {
+                    let old = pixels[offset + c].to_u64()
+                    let mixed = old * (255 - alpha) + color[c].to_u64() * alpha
+                    pixels[offset + c] = ((mixed + 127) / 255).to_u8()
+                }
+            }
+        }
+    }
+    pixels
+}
+
+// Binary PPM on stdout lets the build use cwebp without a temporary image.
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() != 1 { return 1 }
+    let pixels = match args[0] {
+        "grass" => grain([45, 133, 96], 170000 / 36)
+        "roof" => grain([188, 134, 115], 52000 / 36)
+        _ => { return 1 }
+    }
+    std.sys.Stdio.write_out("P6\n$SIDE $SIDE\n255\n")?
+    std.sys.Stdio.write_out(pixels.view_of())?
+    0
+}
+
+test "repeatable RGB grain" {
+    let a = grain([45, 133, 96], 500)
+    assert a == grain([45, 133, 96], 500)
+    assert a != grain([45, 133, 96], 0)
+    assert a.len() == SIDE * SIDE * 3
+}

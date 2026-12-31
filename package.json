@@ -4,7 +4,9 @@
   "description": "Skyline Golf — jeu de golf 3D sur les toits",
   "scripts": {
     "test": "npm run build && node test.mjs",
-    "build": "esbuild src/game.js --bundle --minify --outfile=game.js"
+    "textures": "bash tools/bake/build.sh",
+    "benchmark": "node benchmark.mjs",
+    "build": "esbuild src/game.js --bundle --loader:.webp=dataurl --minify --outfile=game.js"
   },
   "keywords": [],
   "author": "",
